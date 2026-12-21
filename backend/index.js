@@ -1,152 +1,151 @@
-import { Socket } from 'dgram';
-import express from 'express';
-import http from 'http';
-import { version } from 'os';
+import express from "express";
+import http from "http";
 import { Server } from "socket.io";
-import axios from 'axios';
+import config from "./config.js";
+import { isSupportedLanguage } from "./languages.js";
+import { runCode } from "./runCode.js";
+import { addUser, removeUser, getUsers } from "./rooms.js";
 
 const app = express();
-
 const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: config.clientUrl },
+});
 
-const url = `https://codecrew-3.onrender.com`;
-const interval = 30000;
+// Lets the host (and us) check that the server is up.
+app.get("/health", (req, res) => {
+  res.json({ status: "ok" });
+});
 
-function reloadWebsite() {
-  axios
-    .get(url)
-    .then((response) => {
-      console.log("website reloded");
-    })
-    .catch((error) => {
-      console.error(`Error : ${error.message}`);
-    });
+// ---------- Socket event handlers ----------
+// Each connection remembers its own room and name in socket.data,
+// which Socket.IO keeps separately for every connected user.
+// Handlers read the room from socket.data, never from the message,
+// so nobody can send into a room they have not joined.
+//
+// Handlers read their data as `data ?? {}` because a client can send a message
+// with no data (or null), and reading a field of undefined would crash the server.
+
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim() !== "";
 }
 
-setInterval(reloadWebsite, interval);
+function leaveCurrentRoom(socket) {
+  const { roomId, userName } = socket.data;
+  if (!roomId) return;
 
+  removeUser(roomId, userName);
+  socket.leave(roomId);
+  io.to(roomId).emit("userJoined", getUsers(roomId));
 
+  socket.data.roomId = null;
+  socket.data.userName = null;
+}
 
+function handleJoin(socket, data) {
+  const { roomId, userName } = data ?? {};
+  if (!isNonEmptyString(roomId) || !isNonEmptyString(userName)) return;
 
-const PORT = process.env.PORT || 5000;
-const io = new Server(server, {
-    // as to where we can use this 
-    cors:{
-        origin:"*",
-        methods: ["GET", "POST"]
-    },
-});
+  // A user can only be in one room, so leave the old one first.
+  leaveCurrentRoom(socket);
 
+  socket.data.roomId = roomId;
+  socket.data.userName = userName;
+  socket.join(roomId);
+  addUser(roomId, userName);
 
-// using this we have create an instace for user to join
-const rooms = new Map();
+  io.to(roomId).emit("userJoined", getUsers(roomId));
+}
 
+function handleCodeChange(socket, data) {
+  const { code } = data ?? {};
+  const { roomId } = socket.data;
+  if (!roomId || typeof code !== "string") return;
 
-// if we get connection from somewhere, from which Id has used connected from
+  // socket.to() sends to everyone in the room except the sender.
+  socket.to(roomId).emit("codeUpdate", code);
+}
 
-io.on("connection", (socket)=>{
-    // will give from which is has user been connected too 
-    console.log("user connected", socket.id);
+function handleTyping(socket) {
+  const { roomId, userName } = socket.data;
+  if (!roomId) return;
 
-    // to check if user is in a room or not, current user in room or not
-    let currentRoom = null;
-    let currentUser = null;
-    
-    // we are trying to make a user join a room, we will get this info
-    socket.on("join", ({roomId, userName})=>{
-        // is a user is in a room already then this condition will be followed
-        if(currentRoom){
-            // if a user is in the current room, we first delete it from the
-            // current room and notify to all other people in that room that it has left
-            socket.leave(currentRoom);
-            rooms.get(currentRoom).delete(currentUser);
-            io.to(currentRoom).emit("userJoined", Array.from(rooms.get(currentRoom)));
-        }
-        
-        // now if a user has not joined, we will make it join the room which
-        // we have taken from the user
-        currentRoom = roomId;
-        currentUser = userName;
-        
-        // we make the user join the socket from here 
-        socket.join(roomId);
-        
-        // we will check if this room has already not been createed beforehand
-        // if yes, then we set the user in that room itself
-        if(!rooms.has(roomId)){
-            rooms.set(roomId, new Set());
-        }
-        
-        // if that room does not already exist, then we need to create the room
-        rooms.get(roomId).add(userName);
-        // notify all that a room has beeen create and notify all 
-        io.to(roomId).emit("userJoined", Array.from(rooms.get(currentRoom)));
-    });
+  socket.to(roomId).emit("userTyping", userName);
+}
 
+function handleLanguageChange(socket, data) {
+  const { language } = data ?? {};
+  const { roomId } = socket.data;
+  if (!roomId || !isSupportedLanguage(language)) return;
 
-    // if we change the code, then it should be shown to all the users in that room, and for that we make this fucntion
-    socket.on("codeChange", ({roomId, code})=>{
-        //so in which roomId we need to change and in what code needs to be shown
+  io.to(roomId).emit("languageUpdate", language);
+}
 
-        // in roomId we need to emit codeUpdate instance called and what we pass is code
-        socket.to(roomId).emit("codeUpdate", code);
-    });
+// ---------- Running code ----------
 
-    // if someone is leaving the room, then we need to do these steps, and make curretRoom and currentUser has to be made NULL
-    socket.on("leaveRoom", ()=>{
-          if(currentRoom && currentUser){
-            rooms.get(currentRoom).delete(currentUser);
-            io.to(currentRoom).emit("userJoined", Array.from(rooms.get(currentRoom)))
+const MAX_CODE_LENGTH = 50000;
+const MAX_INPUT_LENGTH = 10000;
 
-            socket.leave(currentRoom);
+// Rooms with a run in progress. Only one run per room at a time,
+// so nobody can spam the Run button or flood the execution service.
+const roomsRunningCode = new Set();
 
-            currentRoom = null;
-            currentUser = null;
-        }
-    });
+// Returns an error message if the request is invalid, otherwise null.
+function validateRunRequest(roomId, { language, code, input }) {
+  if (!roomId) return "Join a room before running code.";
+  if (roomsRunningCode.has(roomId)) return "Code is already running in this room.";
+  if (!isSupportedLanguage(language)) return `Unsupported language: ${language}`;
+  if (typeof code !== "string" || typeof input !== "string") return "Invalid request.";
+  if (code.length > MAX_CODE_LENGTH) return "Code is too long.";
+  if (input.length > MAX_INPUT_LENGTH) return "Input is too long.";
+  return null;
+}
 
-    // to show which user is typing we do this
-    // we need roomId and we need which user is typing 
-    socket.on("typing", ({roomId, userName})=>{
-        // this means for this roomId we need to show userTyping and for this user 
-        socket.to(roomId).emit("userTyping", userName);
-    });
+async function handleRunCode(socket, data) {
+  const request = data ?? {};
+  const { roomId, userName } = socket.data;
 
-    // when we change the langauge, it showed be changed for the all the users in the socket so for that we do thisand call the 
-    // languageUpdate function
-    socket.on("languageChange", ({roomId, language})=>{
-        io.to(roomId).emit("languageUpdate", language);
-    })
+  const problem = validateRunRequest(roomId, request);
+  if (problem) {
+    // Only the person who clicked Run needs to see this.
+    socket.emit("codeResult", { error: problem });
+    return;
+  }
 
-    socket.on("compileCode", async({code, roomId, language, version})=>{
-        if(rooms.has(roomId)){
-            const room = rooms.get(roomId);
-            const response = await axios.post("https://emkc.org/api/v2/piston/execute",{
-               language, version, files:[{
-                content: code
-               }] 
-            })
+  roomsRunningCode.add(roomId);
+  io.to(roomId).emit("codeRunning", userName);
 
-            room.output = response.data.run.output;
-            io.to(roomId).emit("codeResponse", response.data);
-        }
-    });
+  try {
+    const result = await runCode(request.language, request.code, request.input);
+    io.to(roomId).emit("codeResult", result);
+  } catch (error) {
+    // The execution service failed (not the user's code).
+    // Without this catch, a failed request would crash the whole server.
+    console.error("Code execution failed:", error.message);
+    io.to(roomId).emit("codeResult", { error: "Could not run the code right now. Please try again." });
+  } finally {
+    // Always unlock the room, even if the run failed.
+    roomsRunningCode.delete(roomId);
+  }
+}
 
-    // if a user reloads, we want it to leave the room
-    socket.on("disconnect", ()=>{
-        // so if we have a room and we have a user, then from this room we need to delete the current user and then notify all 
-        // the users that we have removed the user
-        if(currentRoom && currentUser){
-            // we delete the user from the room
-            rooms.get(currentRoom).delete(currentUser);
-            // notify others that it has left the room
-            io.to(currentRoom).emit("userJoined", Array.from(rooms.get(currentRoom)))
-        }
-        console.log(`user disonnected`);
-    })
+function handleConnection(socket) {
+  console.log("User connected:", socket.id);
 
-});
+  socket.on("join", (data) => handleJoin(socket, data));
+  socket.on("codeChange", (data) => handleCodeChange(socket, data));
+  socket.on("typing", () => handleTyping(socket));
+  socket.on("languageChange", (data) => handleLanguageChange(socket, data));
+  socket.on("runCode", (data) => handleRunCode(socket, data));
+  socket.on("leaveRoom", () => leaveCurrentRoom(socket));
+  socket.on("disconnect", () => {
+    leaveCurrentRoom(socket);
+    console.log("User disconnected:", socket.id);
+  });
+}
 
-server.listen(PORT, ()=>{
-    console.log("Server is running on port:", PORT);
+io.on("connection", handleConnection);
+
+server.listen(config.port, () => {
+  console.log(`Server running on http://localhost:${config.port}`);
 });

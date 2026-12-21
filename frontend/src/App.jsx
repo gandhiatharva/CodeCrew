@@ -3,8 +3,14 @@ import "./App.css";
 import io from 'socket.io-client';
 import Editor from '@monaco-editor/react';
 
-// set up socket connection
-const socket = io("https://codecrew-3.onrender.com");
+// Backend address: set VITE_SERVER_URL in frontend/.env, defaults to the local backend.
+const socket = io(import.meta.env.VITE_SERVER_URL || "http://localhost:4000");
+
+// Joins the parts of a run result into the text shown in the output box.
+function formatResult({ status, output, error }) {
+  const heading = status === "compile_error" ? "Compilation failed:\n" : "";
+  return heading + [output, error].filter(Boolean).join("\n");
+}
 
 const App = () => {
   // state if a user has joined in a room or not (false initially)
@@ -13,7 +19,7 @@ const App = () => {
   const [roomId, setRoomId] = useState("");
   const [userName, setUserName] = useState("");
   //for which language we are using 
-  const [language, setLanguage] = useState("C++");
+  const [language, setLanguage] = useState("python");
   // the code we are wriitng in the section
   const [code, setCode] = useState("//start coding here");
   // to show if we have copied or not a the roomId or not
@@ -22,7 +28,6 @@ const App = () => {
   const [users, setUsers] = useState([]);
   const [typing, setTyping] = useState("");
   const [output, setOutput] = useState("");
-  const [version, setVersion] = useState("*");
 
   useEffect(()=>{
     // to set the users that are there in the room and in that socket
@@ -50,8 +55,12 @@ const App = () => {
       setLanguage(newLanguage);
     });
 
-    socket.on("codeResponse", (response) => {
-      setOutput(response.run.output);
+    socket.on("codeRunning", (user) => {
+      setOutput(`${user} is running the code...`);
+    });
+
+    socket.on("codeResult", (result) => {
+      setOutput(formatResult(result));
     });
 
     // this is cleanUp, used along useEffect
@@ -62,7 +71,8 @@ const App = () => {
       socket.off("codeUpdate");
       socket.off("userTyping");
       socket.off("languageUpdate");
-      socket.off("codeResponse");
+      socket.off("codeRunning");
+      socket.off("codeResult");
     };
   }, []);
 
@@ -96,7 +106,7 @@ const App = () => {
     setUserName("");
      // to go the default language and code 
     setCode("");
-    setLanguage("C++");
+    setLanguage("python");
   };
 
   // this function is used to implement the functionality where we copy the roomId
@@ -125,7 +135,7 @@ const App = () => {
   };
 
   const runCode = () => {
-    socket.emit("compileCode", { code, roomId, language, version });
+    socket.emit("runCode", { language, code, input: "" });
   };
 
   // if the user has not joined a room
@@ -173,6 +183,8 @@ const App = () => {
           <option value="python">Python</option>
           <option value="javascript">JavaScript</option>
           <option value="cpp">C++</option>
+          <option value="c">C</option>
+          <option value="java">Java</option>
         </select>
 
         <button className="leave-button" onClick={leaveRoom}>Leave Room</button>

@@ -1,0 +1,37 @@
+/* The CodeCrew theme. Every colour, font and size the app uses is defined here once.
+   Components use these variables (var(--accent)), never raw colours,
+   so changing the look only means changing this file. */
+
+:root {
+  /* Backgrounds, from darkest to lightest */
+  --bg-page: #0e0f13;
+  --bg-panel: #15171c;
+  --bg-raised: #1d2027;
+  --bg-hover: #262a33;
+  --border: #2a2e37;
+
+  /* Text */
+  --text: #e8eaf0;
+  --text-muted: #a1a7b3;
+  --text-faint: #7c8290;
+
+  /* The one accent colour: main buttons, logo, focus */
+  --accent: #8b8cf8;
+  --accent-hover: #a5a6ff;
+  --on-accent: #0e0f13;
+
+  /* Status colours, only for results and connection */
+  --success: #4ade80;
+  --error: #f87171;
+  --warning: #fbbf24;
+
+  /* Fonts */
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-heading: "Space Grotesk", "Inter", sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Shapes */
+  --radius-small: 8px;
+  --radius: 10px;
+  --radius-large: 16px;
+}

@@ -1,0 +1,99 @@
+/* The room fills the whole window: top bar, then editor and panel side by side */
+.room {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-page);
+}
+
+.room-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.room-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.room-tabs {
+  height: 40px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* The file name, underlined like an open tab */
+.room-tab {
+  padding: 8px 14px;
+  border-bottom: 2px solid var(--accent);
+  font-family: var(--font-code);
+  font-size: 13px;
+}
+
+.room-editor-area {
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-loading {
+  color: var(--text-faint);
+  font-size: 14px;
+}
+
+.room-statusbar {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.room-connection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.room-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.room-dot-offline {
+  background: var(--warning);
+}
+
+/* Narrow screens: the panel goes under the editor and the page scrolls */
+@media (max-width: 900px) {
+  .room {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .room-body {
+    flex-direction: column;
+  }
+
+  .room-editor-area {
+    height: 420px;
+    flex: none;
+  }
+
+  .output-panel {
+    width: auto;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+}

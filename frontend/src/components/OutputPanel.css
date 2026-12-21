@@ -1,0 +1,140 @@
+.output-panel {
+  width: 400px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+}
+
+.output-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The output part takes all the height that is left */
+.output-section-grow {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Small monospace caps: "INPUT · stdin", "OUTPUT" */
+.output-label {
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.output-label-hint {
+  text-transform: none;
+  color: var(--text-faint);
+}
+
+.output-input {
+  min-height: 92px;
+  padding: 10px 12px;
+  resize: vertical;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.output-input::placeholder {
+  color: var(--text-faint);
+}
+
+.output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.output-meta {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.output-run-error {
+  font-size: 13px;
+  color: var(--error);
+}
+
+.output-box {
+  flex: 1;
+  min-height: 160px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.output-faint {
+  color: var(--text-faint);
+}
+
+.output-error {
+  color: var(--error);
+}
+
+.output-warning {
+  color: var(--warning);
+}
+
+/* ---------- Status badge ---------- */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The small dot before the text, in the badge's colour */
+.badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge-success {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.badge-error {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+
+.badge-warning {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+.badge-muted {
+  color: var(--text-muted);
+  background: var(--bg-raised);
+}

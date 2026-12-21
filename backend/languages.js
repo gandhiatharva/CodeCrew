@@ -3,19 +3,16 @@
 
 const languages = {
   python: {
-    label: "Python",
     paizaName: "python3",
     starterCode: `print("Hello, CodeCrew!")
 `,
   },
   javascript: {
-    label: "JavaScript",
     paizaName: "javascript",
     starterCode: `console.log("Hello, CodeCrew!");
 `,
   },
   cpp: {
-    label: "C++",
     paizaName: "cpp",
     starterCode: `#include <iostream>
 
@@ -26,7 +23,6 @@ int main() {
 `,
   },
   c: {
-    label: "C",
     paizaName: "c",
     starterCode: `#include <stdio.h>
 
@@ -38,7 +34,6 @@ int main() {
   },
   // Java: the class with main() must be called Main (paiza.io saves the code as Main.java).
   java: {
-    label: "Java",
     paizaName: "java",
     starterCode: `public class Main {
     public static void main(String[] args) {

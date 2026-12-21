@@ -1,7 +1,7 @@
 {
   "name": "CodeCrew",
   "version": "1.0.0",
-  "main": "index.js",
+  "description": "Real-time collaborative code editor for coding interviews",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -11,9 +11,7 @@
     "dev": "node --watch --env-file-if-exists=backend/.env backend/index.js",
     "build": "npm install && cd frontend && npm install && npm run build"
   },
-  "author": "",
   "license": "ISC",
-  "description": "",
   "dependencies": {
     "cors": "^2.8.6",
     "express": "^5.1.0",

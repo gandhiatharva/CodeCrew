@@ -1,0 +1,81 @@
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border);
+}
+
+.topbar-room-id {
+  font-family: var(--font-code);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Language picker: the browser's arrow is hidden and replaced by our own icon,
+   so it is spaced and coloured like the rest of the bar. */
+.topbar-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.topbar-select {
+  appearance: none;
+  height: 36px;
+  min-width: 128px;
+  padding: 0 36px 0 12px; /* room on the right for the arrow */
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.topbar-select:hover {
+  background: var(--bg-hover);
+}
+
+/* The list that opens (on Windows and Linux; macOS uses its own menu) */
+.topbar-select option {
+  background: var(--bg-panel);
+  color: var(--text);
+}
+
+.topbar-select-arrow {
+  position: absolute;
+  right: 12px;
+  color: var(--text-muted);
+  pointer-events: none; /* clicks go through to the select underneath */
+}
+
+/* The "⌘↵" hint inside the Run button */
+.topbar-shortcut {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.65;
+}
+
+/* Square icon-only button */
+.topbar-leave {
+  width: 36px;
+  padding: 0;
+}

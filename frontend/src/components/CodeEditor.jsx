@@ -1,0 +1,67 @@
+// The code editor: Monaco (the editor inside VS Code) with our own colours.
+
+import Editor from "@monaco-editor/react";
+
+// Editor colours that match theme.css.
+const CODECREW_THEME = {
+  base: "vs-dark",
+  inherit: true,
+  rules: [
+    { token: "comment", foreground: "8b919c", fontStyle: "italic" },
+    { token: "keyword", foreground: "c678dd" },
+    { token: "string", foreground: "98c379" },
+    { token: "number", foreground: "d19a66" },
+    { token: "type", foreground: "e5c07b" },
+  ],
+  colors: {
+    "editor.background": "#0e0f13",
+    "editor.foreground": "#e8eaf0",
+    "editor.lineHighlightBackground": "#15171c",
+    "editor.selectionBackground": "#8b8cf840",
+    "editorCursor.foreground": "#8b8cf8",
+    "editorLineNumber.foreground": "#4b5060",
+    "editorLineNumber.activeForeground": "#a1a7b3",
+    "editorIndentGuide.background1": "#1d2027",
+  },
+};
+
+const EDITOR_OPTIONS = {
+  fontFamily: "'JetBrains Mono', monospace",
+  fontSize: 14,
+  lineHeight: 22,
+  tabSize: 4,
+  minimap: { enabled: false },
+  // Hide the marker strip on the right edge, for a cleaner look.
+  overviewRulerLanes: 0,
+  overviewRulerBorder: false,
+  hideCursorInOverviewRuler: true,
+  scrollBeyondLastLine: false,
+  padding: { top: 16 },
+  automaticLayout: true, // resize with the window
+};
+
+function addTheme(monaco) {
+  monaco.editor.defineTheme("codecrew", CODECREW_THEME);
+}
+
+// Monaco measures the font when it starts. Our font loads from the web,
+// so measure again once it has loaded, or the cursor would sit in the wrong place.
+function handleMount(editor, monaco) {
+  document.fonts.ready.then(() => monaco.editor.remeasureFonts());
+}
+
+export default function CodeEditor({ code, language, onChange }) {
+  return (
+    <Editor
+      height="100%"
+      theme="codecrew"
+      language={language}
+      value={code}
+      options={EDITOR_OPTIONS}
+      beforeMount={addTheme}
+      onMount={handleMount}
+      onChange={(value) => onChange(value ?? "")}
+      loading={<span className="editor-loading">Loading editor…</span>}
+    />
+  );
+}

@@ -42,6 +42,17 @@ app.get("/api/rooms/:roomId", (req, res) => {
   res.json({ roomId: room.id, users });
 });
 
+// TEMPORARY: shows what the server sees about the caller's address, to choose the
+// "trust proxy" setting on Render. Removed in the next commit.
+app.get("/api/my-ip", (req, res) => {
+  res.json({
+    socketAddress: req.socket.remoteAddress,
+    forwardedFor: req.headers["x-forwarded-for"] ?? null,
+    cfConnectingIp: req.headers["cf-connecting-ip"] ?? null,
+    trueClientIp: req.headers["true-client-ip"] ?? null,
+  });
+});
+
 // Serves the frontend's files (JavaScript, CSS, favicon).
 app.use(express.static(FRONTEND_DIR));
 

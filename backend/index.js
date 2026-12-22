@@ -1,8 +1,9 @@
-// Starts the server: a few HTTP routes (Express) and real-time events (Socket.IO).
+// Starts the server: a few HTTP routes (Express), real-time events (Socket.IO),
+// and the built React app, so the whole site runs from this one server.
 
 import express from "express";
-import cors from "cors";
 import http from "http";
+import path from "path";
 import { Server } from "socket.io";
 import config from "./config.js";
 import { createRoom, getRoom, getUsers } from "./rooms.js";
@@ -10,12 +11,10 @@ import { registerSocketHandlers } from "./socketHandlers.js";
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: { origin: config.clientUrl },
-});
+const io = new Server(server);
 
-// Only our frontend may call these routes from a browser.
-app.use(cors({ origin: config.clientUrl }));
+// The built frontend (created by `npm run build` in frontend/).
+const FRONTEND_DIR = path.join(import.meta.dirname, "../frontend/dist");
 
 // Lets the host (and us) check that the server is up.
 app.get("/health", (req, res) => {
@@ -41,6 +40,14 @@ app.get("/api/rooms/:roomId", (req, res) => {
   }
   const users = getUsers(room).map((user) => ({ name: user.name, color: user.color }));
   res.json({ roomId: room.id, users });
+});
+
+// Serves the frontend's files (JavaScript, CSS, favicon).
+app.use(express.static(FRONTEND_DIR));
+
+// Every other address, like /room/k7x-92p, gets the React app, which shows the right page.
+app.get("/{*path}", (req, res) => {
+  res.sendFile(path.join(FRONTEND_DIR, "index.html"));
 });
 
 registerSocketHandlers(io);

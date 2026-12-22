@@ -2,15 +2,18 @@
 //
 // Browser -> server:
 //   join { roomId, userName }   leaveRoom   typing
-//   codeChange { code }   languageChange { language }   runCode { input }
+//   codeChange update   languageChange { language }   runCode { input }
 //
 // Server -> browser:
-//   roomState { roomId, code, language, users }   sent to you when you join
-//   joinError message                              the join failed
-//   usersChanged users                             someone joined or left
-//   codeUpdate code   languageUpdate { language, code }   userTyping name
+//   roomState { roomId, codeState, language, users }   sent to you when you join
+//   joinError message                                  the join failed
+//   usersChanged users                                 someone joined or left
+//   codeUpdate update   languageUpdate { language, codeState }   userTyping name
 //   codeRunning name   codeResult { status, output, error }   sent to the whole room
-//   runError message                               your Run click was refused (only you get it)
+//   runError message                                   your Run click was refused (only you get it)
+//
+// "update" and "codeState" are Yjs updates: binary data describing changes to the code
+// (see rooms.js). codeState holds the whole code; update holds one change.
 //
 // Each connection remembers its room and name in socket.data, which Socket.IO keeps
 // separately for every connected user. Handlers read the room from socket.data, never
@@ -28,11 +31,16 @@ import {
   removeUser,
   getUsers,
   changeLanguage,
+  getCode,
+  getCodeState,
+  applyCodeUpdate,
 } from "./rooms.js";
 
 const MAX_NAME_LENGTH = 30;
 const MAX_CODE_LENGTH = 50000;
 const MAX_INPUT_LENGTH = 10000;
+// One change is usually a few bytes. Catching up after being offline sends the whole code.
+const MAX_UPDATE_BYTES = 200000;
 
 // The Socket.IO server, set once by registerSocketHandlers.
 let io;
@@ -89,7 +97,7 @@ function handleJoin(socket, data) {
   // The new user gets everything needed to show the room as it is right now.
   socket.emit("roomState", {
     roomId: room.id,
-    code: room.code,
+    codeState: getCodeState(room),
     language: room.language,
     users: getUsers(room),
   });
@@ -110,15 +118,19 @@ function leaveCurrentRoom(socket) {
 
 // ---------- Editing ----------
 
-function handleCodeChange(socket, data) {
-  const { code } = data ?? {};
+function handleCodeChange(socket, update) {
   const room = currentRoom(socket);
-  if (!room || typeof code !== "string" || code.length > MAX_CODE_LENGTH) return;
+  // Socket.IO delivers binary data as a Buffer, which is a kind of Uint8Array.
+  if (!room || !(update instanceof Uint8Array) || update.length > MAX_UPDATE_BYTES) return;
 
-  // The server keeps the latest code, so people who join later see it.
-  room.code = code;
+  // The server keeps its own copy of the code, so people who join later get it.
+  try {
+    applyCodeUpdate(room, update);
+  } catch {
+    return; // not a valid Yjs update: ignore it
+  }
   // socket.to() sends to everyone in the room except the sender.
-  socket.to(room.id).emit("codeUpdate", code);
+  socket.to(room.id).emit("codeUpdate", update);
 }
 
 function handleTyping(socket) {
@@ -135,7 +147,7 @@ function handleLanguageChange(socket, data) {
 
   changeLanguage(room, language);
   // The code is sent too, because changing language can swap in new starter code.
-  io.to(room.id).emit("languageUpdate", { language: room.language, code: room.code });
+  io.to(room.id).emit("languageUpdate", { language: room.language, codeState: getCodeState(room) });
 }
 
 // ---------- Running code ----------
@@ -157,7 +169,7 @@ async function handleRunCode(socket, data) {
 
   try {
     // Run the room's code, so the result always matches what everyone sees.
-    const result = await runCode(room.language, room.code, input);
+    const result = await runCode(room.language, getCode(room), input);
     io.to(room.id).emit("codeResult", result);
   } catch (error) {
     // The execution service failed (not the user's code).
@@ -178,6 +190,7 @@ async function handleRunCode(socket, data) {
 function findRunProblem(room, input) {
   if (!room) return "Join a room before running code.";
   if (room.isRunning) return "Code is already running in this room.";
+  if (getCode(room).length > MAX_CODE_LENGTH) return "The code is too long to run.";
   if (typeof input !== "string") return "Invalid request.";
   if (input.length > MAX_INPUT_LENGTH) return "Input is too long.";
   return null;

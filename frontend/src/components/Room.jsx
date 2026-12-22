@@ -61,7 +61,7 @@ export default function Room({ roomId, userName }) {
           </div>
 
           <div className="room-editor-area">
-            <CodeEditor code={room.code} language={room.language} onChange={room.updateCode} />
+            <CodeEditor sharedCode={room.sharedCode} language={room.language} />
           </div>
 
           <footer className="room-statusbar">

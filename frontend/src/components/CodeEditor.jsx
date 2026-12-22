@@ -1,6 +1,9 @@
-// The code editor: Monaco (the editor inside VS Code) with our own colours.
+// The code editor: Monaco (the editor inside VS Code) with our own colours,
+// kept in sync with the room's shared code.
 
+import { useEffect, useState } from "react";
 import Editor from "@monaco-editor/react";
+import { syncEditor } from "../editorSync.js";
 
 // Editor colours that match theme.css.
 const CODECREW_THEME = {
@@ -44,23 +47,29 @@ function addTheme(monaco) {
   monaco.editor.defineTheme("codecrew", CODECREW_THEME);
 }
 
-// Monaco measures the font when it starts. Our font loads from the web,
-// so measure again once it has loaded, or the cursor would sit in the wrong place.
-function handleMount(editor, monaco) {
-  document.fonts.ready.then(() => monaco.editor.remeasureFonts());
-}
+export default function CodeEditor({ sharedCode, language }) {
+  const [editor, setEditor] = useState(null);
 
-export default function CodeEditor({ code, language, onChange }) {
+  // Once the editor exists, keep it in sync with the shared code (and stop when it closes).
+  useEffect(() => {
+    if (editor) return syncEditor(editor, sharedCode);
+  }, [editor, sharedCode]);
+
+  function handleMount(newEditor, monaco) {
+    // Monaco measures the font when it starts. Our font loads from the web,
+    // so measure again once it has loaded, or the cursor would sit in the wrong place.
+    document.fonts.ready.then(() => monaco.editor.remeasureFonts());
+    setEditor(newEditor);
+  }
+
   return (
     <Editor
       height="100%"
       theme="codecrew"
       language={language}
-      value={code}
       options={EDITOR_OPTIONS}
       beforeMount={addTheme}
       onMount={handleMount}
-      onChange={(value) => onChange(value ?? "")}
       loading={<span className="editor-loading">Loading editor…</span>}
     />
   );

@@ -3,17 +3,28 @@
 // just use what this hook returns.
 
 import { useEffect, useRef, useState } from "react";
+import * as Y from "yjs";
 import { socket } from "../server.js";
 
 // How long "Alice is typing…" stays after her last keystroke.
 const TYPING_MESSAGE_MS = 2000;
+
+// Marks changes that came from the server, so we don't send them back to it.
+const FROM_SERVER = "server";
+
+// Applies code changes the server sent. Socket.IO gives binary data as an ArrayBuffer.
+function applyServerUpdate(doc, update) {
+  Y.applyUpdate(doc, new Uint8Array(update), FROM_SERVER);
+}
 
 export function useRoom(roomId, userName) {
   const [status, setStatus] = useState("joining"); // "joining", "joined" or "error"
   const [joinError, setJoinError] = useState("");
   const [isConnected, setIsConnected] = useState(false);
   const [users, setUsers] = useState([]);
-  const [code, setCode] = useState("");
+  // Our copy of the room's code, as a Yjs document (see backend/rooms.js).
+  // useState keeps the same document for as long as we are in this room.
+  const [doc] = useState(() => new Y.Doc());
   const [language, setLanguage] = useState("python");
   const [typingUser, setTypingUser] = useState("");
   const [isRunning, setIsRunning] = useState(false);
@@ -39,7 +50,9 @@ export function useRoom(roomId, userName) {
     }
 
     function handleRoomState(room) {
-      setCode(room.code);
+      applyServerUpdate(doc, room.codeState);
+      // After a reconnect, send everything we have, so edits made while offline reach the server.
+      socket.emit("codeChange", Y.encodeStateAsUpdate(doc));
       setLanguage(room.language);
       setUsers(room.users);
       setStatus("joined");
@@ -50,9 +63,20 @@ export function useRoom(roomId, userName) {
       setStatus("error");
     }
 
+    function handleCodeUpdate(update) {
+      applyServerUpdate(doc, update);
+    }
+
     function handleLanguageUpdate(update) {
       setLanguage(update.language);
-      setCode(update.code);
+      applyServerUpdate(doc, update.codeState);
+    }
+
+    // Our own edits (typed in the editor) go to the server, which passes them on.
+    function handleDocUpdate(update, origin) {
+      if (origin === FROM_SERVER) return;
+      socket.emit("codeChange", update);
+      socket.emit("typing");
     }
 
     function handleUserTyping(name) {
@@ -79,12 +103,13 @@ export function useRoom(roomId, userName) {
     socket.on("roomState", handleRoomState);
     socket.on("joinError", handleJoinError);
     socket.on("usersChanged", setUsers);
-    socket.on("codeUpdate", setCode);
+    socket.on("codeUpdate", handleCodeUpdate);
     socket.on("languageUpdate", handleLanguageUpdate);
     socket.on("userTyping", handleUserTyping);
     socket.on("codeRunning", handleCodeRunning);
     socket.on("codeResult", handleCodeResult);
     socket.on("runError", setRunError);
+    doc.on("update", handleDocUpdate);
 
     // If the socket connected before we started listening, "connect" will not fire again,
     // so do what handleConnect does now: mark us connected and join.
@@ -97,23 +122,18 @@ export function useRoom(roomId, userName) {
       socket.off("roomState", handleRoomState);
       socket.off("joinError", handleJoinError);
       socket.off("usersChanged", setUsers);
-      socket.off("codeUpdate", setCode);
+      socket.off("codeUpdate", handleCodeUpdate);
       socket.off("languageUpdate", handleLanguageUpdate);
       socket.off("userTyping", handleUserTyping);
       socket.off("codeRunning", handleCodeRunning);
       socket.off("codeResult", handleCodeResult);
       socket.off("runError", setRunError);
+      doc.off("update", handleDocUpdate);
       clearTimeout(typingTimer.current);
     };
-  }, [roomId, userName]);
+  }, [roomId, userName, doc]);
 
   // ---------- Actions the page can call ----------
-
-  function updateCode(newCode) {
-    setCode(newCode);
-    socket.emit("codeChange", { code: newCode });
-    socket.emit("typing");
-  }
 
   // The server sends the new language back to everyone (us included), with the code.
   function changeLanguage(newLanguage) {
@@ -131,14 +151,13 @@ export function useRoom(roomId, userName) {
     joinError,
     isConnected,
     users,
-    code,
+    sharedCode: doc.getText("code"), // the text everyone edits; the editor syncs with it
     language,
     typingUser,
     isRunning,
     runBy,
     result,
     runError,
-    updateCode,
     changeLanguage,
     runCode,
   };

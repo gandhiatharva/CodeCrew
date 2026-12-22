@@ -1,13 +1,15 @@
 // All room data, kept in memory.
 //
 // rooms: roomId -> {
-//   id, code, language,
+//   id, language,
+//   doc: the room's code, as a Yjs document (see "The shared code" below),
 //   users: Map of socketId -> { id, name, color },
 //   isRunning: true while code is being run (one run per room at a time),
 //   deleteTimer: set while the room is empty and waiting to be deleted
 // }
 
 import { randomInt } from "crypto";
+import * as Y from "yjs";
 import languages, { DEFAULT_LANGUAGE } from "./languages.js";
 
 const MAX_ROOMS = 500;
@@ -58,12 +60,13 @@ export function createRoom() {
 
   const room = {
     id: createRoomId(),
-    code: languages[DEFAULT_LANGUAGE].starterCode,
     language: DEFAULT_LANGUAGE,
+    doc: new Y.Doc(),
     users: new Map(),
     isRunning: false,
     deleteTimer: null,
   };
+  setCode(room, languages[DEFAULT_LANGUAGE].starterCode);
   rooms.set(room.id, room);
 
   // Deleted if nobody joins it.
@@ -99,11 +102,41 @@ export function getUsers(room) {
 // Switching language replaces the code with the new language's starter code,
 // but only if nobody has changed the old starter code yet. Real work is never thrown away.
 export function changeLanguage(room, language) {
-  const oldStarterCode = languages[room.language].starterCode;
-  const codeIsUntouched = room.code.trim() === "" || room.code === oldStarterCode;
+  const code = getCode(room);
+  const codeIsUntouched = code.trim() === "" || code === languages[room.language].starterCode;
 
   room.language = language;
   if (codeIsUntouched) {
-    room.code = languages[language].starterCode;
+    setCode(room, languages[language].starterCode);
   }
+}
+
+// ---------- The shared code ----------
+//
+// The code is a Yjs document instead of a plain string. When someone types, only that
+// change is sent ("insert 'a' at position 12"), and Yjs merges changes from different
+// people, so two people can type at the same time without losing each other's work.
+// A Yjs "update" is a small piece of binary data describing changes.
+
+export function getCode(room) {
+  return room.doc.getText("code").toString();
+}
+
+function setCode(room, newCode) {
+  const text = room.doc.getText("code");
+  // transact groups the delete and insert into one change.
+  room.doc.transact(() => {
+    text.delete(0, text.length);
+    text.insert(0, newCode);
+  });
+}
+
+// The whole document as one update, for people who join (or need to catch up).
+export function getCodeState(room) {
+  return Y.encodeStateAsUpdate(room.doc);
+}
+
+// Applies an update someone sent. Throws if the data is not a valid update.
+export function applyCodeUpdate(room, update) {
+  Y.applyUpdate(room.doc, update);
 }

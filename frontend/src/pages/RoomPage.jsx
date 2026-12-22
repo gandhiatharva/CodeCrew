@@ -22,5 +22,6 @@ export default function RoomPage() {
   }
 
   if (!userName) return <JoinPage roomId={roomId} isNewRoom={isNewRoom} onJoin={handleJoin} />;
-  return <Room roomId={roomId} userName={userName} />;
+  // key: a different room gets a fresh Room, so nothing from the old room is carried over.
+  return <Room key={roomId} roomId={roomId} userName={userName} />;
 }

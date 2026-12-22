@@ -6,12 +6,20 @@ import http from "http";
 import path from "path";
 import { Server } from "socket.io";
 import config from "./config.js";
+import { allowRoomCreation } from "./rateLimit.js";
 import { createRoom, getRoom, getUsers } from "./rooms.js";
 import { registerSocketHandlers } from "./socketHandlers.js";
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+
+// On Render, every request passes through 3 proxies before reaching us
+// (Cloudflare, Render's load balancer, and a local proxy). Each one adds the address
+// it got the request from to the X-Forwarded-For header. This setting tells Express
+// to skip those 3 and use the visitor's real address as req.ip. Locally, with no
+// proxies, req.ip is simply the caller's address.
+app.set("trust proxy", 3);
 
 // The built frontend (created by `npm run build` in frontend/).
 const FRONTEND_DIR = path.join(import.meta.dirname, "../frontend/dist");
@@ -23,6 +31,10 @@ app.get("/health", (req, res) => {
 
 // Creates a new room and returns its id. People then join it over Socket.IO.
 app.post("/api/rooms", (req, res) => {
+  if (!allowRoomCreation(req.ip)) {
+    res.status(429).json({ error: "You have created too many rooms. Please wait a few minutes." });
+    return;
+  }
   const room = createRoom();
   if (!room) {
     res.status(503).json({ error: "Too many rooms are open right now. Please try again later." });
@@ -42,15 +54,9 @@ app.get("/api/rooms/:roomId", (req, res) => {
   res.json({ roomId: room.id, users });
 });
 
-// TEMPORARY: shows what the server sees about the caller's address, to choose the
-// "trust proxy" setting on Render. Removed in the next commit.
-app.get("/api/my-ip", (req, res) => {
-  res.json({
-    socketAddress: req.socket.remoteAddress,
-    forwardedFor: req.headers["x-forwarded-for"] ?? null,
-    cfConnectingIp: req.headers["cf-connecting-ip"] ?? null,
-    trueClientIp: req.headers["true-client-ip"] ?? null,
-  });
+// Any other /api address does not exist: answer in JSON, not with the web page.
+app.use("/api", (req, res) => {
+  res.status(404).json({ error: "Not found." });
 });
 
 // Serves the frontend's files (JavaScript, CSS, favicon).

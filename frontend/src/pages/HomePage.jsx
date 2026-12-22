@@ -27,8 +27,8 @@ export default function HomePage() {
       const roomId = await createRoom();
       // isNewRoom lets the next screen say "Your room is ready" instead of "You're invited".
       navigate(`/room/${roomId}`, { state: { isNewRoom: true } });
-    } catch {
-      setError("Could not reach the server. Please try again.");
+    } catch (error) {
+      setError(error.message);
       setIsBusy(false);
     }
   }

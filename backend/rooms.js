@@ -140,3 +140,13 @@ export function getCodeState(room) {
 export function applyCodeUpdate(room, update) {
   Y.applyUpdate(room.doc, update);
 }
+
+// If the code is longer than maxLength, cuts off the extra at the end.
+// Returns true if it cut something.
+export function trimCode(room, maxLength) {
+  const text = room.doc.getText("code");
+  if (text.length <= maxLength) return false;
+
+  text.delete(maxLength, text.length - maxLength);
+  return true;
+}

@@ -34,6 +34,7 @@ import {
   getCode,
   getCodeState,
   applyCodeUpdate,
+  trimCode,
 } from "./rooms.js";
 
 const MAX_NAME_LENGTH = 30;
@@ -129,6 +130,14 @@ function handleCodeChange(socket, update) {
   } catch {
     return; // not a valid Yjs update: ignore it
   }
+
+  // The code may not grow past the limit, or one person could fill the server's memory.
+  // If it did, cut it back and send everyone (the sender too) the corrected code.
+  if (trimCode(room, MAX_CODE_LENGTH)) {
+    io.to(room.id).emit("codeUpdate", getCodeState(room));
+    return;
+  }
+
   // socket.to() sends to everyone in the room except the sender.
   socket.to(room.id).emit("codeUpdate", update);
 }
@@ -190,7 +199,6 @@ async function handleRunCode(socket, data) {
 function findRunProblem(room, input) {
   if (!room) return "Join a room before running code.";
   if (room.isRunning) return "Code is already running in this room.";
-  if (getCode(room).length > MAX_CODE_LENGTH) return "The code is too long to run.";
   if (typeof input !== "string") return "Invalid request.";
   if (input.length > MAX_INPUT_LENGTH) return "Input is too long.";
   return null;

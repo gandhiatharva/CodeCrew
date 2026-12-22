@@ -8,9 +8,16 @@ import { io } from "socket.io-client";
 export const socket = io();
 
 // Creates a room and returns its id, e.g. "k7x-92p".
+// If it fails, the error's message says why, in words we can show the user.
 export async function createRoom() {
-  const response = await fetch("/api/rooms", { method: "POST" });
-  const data = await response.json();
+  let response, data;
+  try {
+    response = await fetch("/api/rooms", { method: "POST" });
+    data = await response.json();
+  } catch {
+    throw new Error("Could not reach the server. Please try again.");
+  }
+  // The server said no, and its message explains why (for example, too many rooms).
   if (!response.ok) throw new Error(data.error);
   return data.roomId;
 }
